@@ -1,6 +1,24 @@
 import { useState } from 'react';
+import WorkflowStepper from './WorkflowStepper';
+import CampaignForm from './CampaignForm';
+import PlanView from './PlanView';
+import ContentCalendarView from './ContentCalendarView';
+import OptimizationView from './OptimizationView';
 
 const API_URL = 'http://localhost:8000/api';
+
+function LoadingSkeleton({ label }) {
+  return (
+    <div className="surface-card" role="status" aria-busy="true" aria-label={label}>
+      <p className="card-subtitle">{label}</p>
+      <div className="skeleton-stack">
+        <div className="skeleton-line" style={{ width: '45%' }} />
+        <div className="skeleton-line" style={{ width: '90%' }} />
+        <div className="skeleton-line" style={{ width: '75%' }} />
+      </div>
+    </div>
+  );
+}
 
 export default function CampaignPlanner() {
   const [industry, setIndustry] = useState('');
@@ -24,9 +42,9 @@ export default function CampaignPlanner() {
       const res = await fetch(`${API_URL}/plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ industry, campaign_focus: campaignFocus })
+        body: JSON.stringify({ industry, campaign_focus: campaignFocus }),
       });
-      if (!res.ok) throw new Error("Failed to generate plan");
+      if (!res.ok) throw new Error('Failed to generate campaign plan');
       const data = await res.json();
       setPlan(data);
     } catch (err) {
@@ -38,13 +56,14 @@ export default function CampaignPlanner() {
 
   const generateContent = async () => {
     setContentLoading(true);
+    setError(null);
     try {
       const res = await fetch(`${API_URL}/content`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaign_plan: plan })
+        body: JSON.stringify({ campaign_plan: plan }),
       });
-      if (!res.ok) throw new Error("Failed to generate content");
+      if (!res.ok) throw new Error('Failed to generate content calendar');
       const data = await res.json();
       setContentPlan(data);
     } catch (err) {
@@ -56,13 +75,16 @@ export default function CampaignPlanner() {
 
   const generateOptimization = async () => {
     setOptimizeLoading(true);
+    setError(null);
     try {
       const res = await fetch(`${API_URL}/optimize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaign_name: plan?.campaign_name || campaignFocus || 'Marketing Campaign' })
+        body: JSON.stringify({
+          campaign_name: plan?.campaign_name || campaignFocus || 'Marketing Campaign',
+        }),
       });
-      if (!res.ok) throw new Error("Failed to optimize campaign");
+      if (!res.ok) throw new Error('Failed to generate optimization report');
       const data = await res.json();
       setOptimizeReport(data);
     } catch (err) {
@@ -73,99 +95,67 @@ export default function CampaignPlanner() {
   };
 
   return (
-    <div className="glass-card" style={{ animationDelay: '0.2s' }}>
-      <h2>1. Campaign Strategy</h2>
-      <p className="subtitle" style={{ marginBottom: '1.5rem', fontSize: '1rem' }}>
-        Define your industry and goal, and our agents will research competitors and build a plan.
-      </p>
-      
-      <form onSubmit={generatePlan}>
-        <div className="form-group">
-          <label className="form-label">Industry</label>
-          <input 
-            type="text" 
-            className="input-field" 
-            placeholder="e.g. Eco-friendly footwear"
-            value={industry}
-            onChange={(e) => setIndustry(e.target.value)}
-            required
-          />
-        </div>
-        <div className="form-group">
-          <label className="form-label">Campaign Focus</label>
-          <input 
-            type="text" 
-            className="input-field" 
-            placeholder="e.g. Summer launch targeting Gen-Z"
-            value={campaignFocus}
-            onChange={(e) => setCampaignFocus(e.target.value)}
-            required
-          />
-        </div>
-        <button type="submit" className="btn-primary" disabled={loading || contentLoading}>
-          {loading ? <span className="loading-spinner"></span> : null}
-          {loading ? 'Agents are researching...' : 'Generate Campaign Plan'}
-        </button>
-      </form>
+    <div>
+      <WorkflowStepper
+        hasPlan={Boolean(plan)}
+        hasContent={Boolean(contentPlan)}
+        hasOptimize={Boolean(optimizeReport)}
+      />
 
-      {error && <p style={{color: '#ef4444', marginTop: '1rem'}}>{error}</p>}
+      <CampaignForm
+        industry={industry}
+        campaignFocus={campaignFocus}
+        onIndustryChange={setIndustry}
+        onFocusChange={setCampaignFocus}
+        onSubmit={generatePlan}
+        loading={loading}
+        disabled={loading || contentLoading || optimizeLoading}
+      />
+
+      {error && (
+        <div className="alert-error" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setError(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {loading && (
+        <LoadingSkeleton label="Marketing Strategist agent is researching your market and drafting a campaign plan..." />
+      )}
 
       {plan && (
-        <div className="result-section" style={{animation: 'fadeInUp 0.5s ease-out'}}>
-          <h3 style={{marginBottom: '1rem', color: 'var(--accent-primary)'}}>Generated Plan</h3>
-          <pre>{JSON.stringify(plan, null, 2)}</pre>
-          
-          {!contentPlan && (
-            <div style={{marginTop: '1.5rem', padding: '1.5rem', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.3)'}}>
-              <h4 style={{marginBottom: '0.5rem'}}>Human Approval Required</h4>
-              <p style={{fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem'}}>
-                Please review the campaign plan above. If approved, the Content Strategist agent will proceed to generate the content calendar.
-              </p>
-              <button 
-                className="btn-primary" 
-                style={{background: 'linear-gradient(135deg, #10b981, #059669)'}}
-                onClick={generateContent}
-                disabled={contentLoading}
-              >
-                {contentLoading ? <span className="loading-spinner"></span> : null}
-                {contentLoading ? 'Strategizing Content...' : 'Approve & Generate Content'}
-              </button>
-            </div>
-          )}
-        </div>
+        <PlanView
+          plan={plan}
+          showApprovalGate={!contentPlan}
+          onApprove={generateContent}
+          contentLoading={contentLoading}
+        />
+      )}
+
+      {contentLoading && (
+        <LoadingSkeleton label="Content Strategist agent is building your channel content calendar..." />
       )}
 
       {contentPlan && (
-        <div className="result-section" style={{animation: 'fadeInUp 0.5s ease-out', marginTop: '2rem'}}>
-          <h3 style={{marginBottom: '1rem', color: 'var(--accent-secondary)'}}>Content Calendar</h3>
-          <pre>{JSON.stringify(contentPlan, null, 2)}</pre>
-          
-          {!optimizeReport && (
-            <div style={{marginTop: '1.5rem', padding: '1.5rem', background: 'rgba(168, 85, 247, 0.1)', borderRadius: '8px', border: '1px solid rgba(168, 85, 247, 0.3)'}}>
-              <h4 style={{marginBottom: '0.5rem'}}>3. Optimization & Analytics Advisory</h4>
-              <p style={{fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1rem'}}>
-                Send your live campaign to the Analytics Specialist & Optimization Advisor agents to generate performance insights.
-              </p>
-              <button 
-                className="btn-primary" 
-                style={{background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)'}}
-                onClick={generateOptimization}
-                disabled={optimizeLoading}
-              >
-                {optimizeLoading ? <span className="loading-spinner"></span> : null}
-                {optimizeLoading ? 'Analyzing Performance...' : 'Run Campaign Optimization'}
-              </button>
-            </div>
-          )}
-        </div>
+        <ContentCalendarView
+          contentPlan={contentPlan}
+          showOptimizeGate={!optimizeReport}
+          onOptimize={generateOptimization}
+          optimizeLoading={optimizeLoading}
+        />
       )}
 
-      {optimizeReport && (
-        <div className="result-section" style={{animation: 'fadeInUp 0.5s ease-out', marginTop: '2rem'}}>
-          <h3 style={{marginBottom: '1rem', color: '#a855f7'}}>Optimization Report</h3>
-          <pre>{typeof optimizeReport.optimization_report === 'string' ? optimizeReport.optimization_report : JSON.stringify(optimizeReport, null, 2)}</pre>
-        </div>
+      {optimizeLoading && (
+        <LoadingSkeleton label="Optimization Advisor agent is benchmarking KPIs and preparing recommendations..." />
       )}
+
+      {optimizeReport && <OptimizationView optimizeReport={optimizeReport} />}
     </div>
   );
 }
